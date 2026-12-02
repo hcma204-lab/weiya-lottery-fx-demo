@@ -60,7 +60,10 @@
     box-shadow:0 0 0 4px color-mix(in srgb,var(--cc) 25%,transparent),0 0 40px color-mix(in srgb,var(--cc) 45%,transparent),0 12px 30px rgba(0,0,0,.4);animation:pop .5s ease-out}
   .card.win .unit{color:color-mix(in srgb,var(--cc) 55%,#3b3a40)} .card.win .name{color:var(--ink)} .card.win .eid{color:#6b6870}
   @keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.06)}100%{transform:none;opacity:1}}
-  .controls{display:flex;gap:16px;align-items:center}
+  .controls{display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .bgm{display:flex;gap:8px;align-items:center}
+  .bgm .chip{white-space:nowrap}
+  #bgmDesc{font-size:12px;color:var(--muted);min-width:9em}
   .drawbtn{font:inherit;font-size:26px;font-weight:bold;padding:12px 56px;border-radius:50px;border:1px solid rgba(255,255,255,.3);cursor:pointer;
     background:linear-gradient(120deg,var(--rose),var(--mustard) 30%,var(--sage) 55%,var(--blue) 80%,var(--lilac));color:#2a2a2e;letter-spacing:8px;
     box-shadow:0 0 34px rgba(179,171,201,.4),0 8px 24px rgba(0,0,0,.35)}
@@ -76,7 +79,7 @@
 <canvas id="confetti" class="layer"></canvas>
 <div class="wrap">
   <header>
-    <h1><span>背景動畫示範</span><small>【A 版・名字跑動】保留 4 款＋新款 6 款・正式系統未修改</small></h1>
+    <h1><span>背景動畫示範</span><small>【A 版・名字跑動】保留 4 款＋新款 6 款＋背景音樂 5 款・正式系統未修改</small></h1>
     <div class="chips" id="chips"></div>
   </header>
   <main>
@@ -88,6 +91,7 @@
       <label class="hint">一次抽出
         <select id="count"><option>1</option><option>3</option><option selected>6</option><option>10</option><option>20</option></select> 名
       </label>
+      <span class="bgm hint">🎵 背景音樂 <select id="bgm"></select><button class="chip" id="bgmBtn">▶ 試聽音樂</button><span id="bgmDesc"></span></span>
       <button class="drawbtn" id="go">開始抽獎</button>
     </div>
   </main>
@@ -590,6 +594,7 @@ function draw(){
   if (key.startsWith('random')){ const c = (key === 'random-new' ? ORDER_NEW : ORDER).filter(k => k !== lastKey); key = pick(c); }
   lastKey = key;
   runFx(key);
+  Music.draw($('#bgm').value, DRAW_MS);
   const t0 = performance.now();
   (function roll(now){
     const el = now - t0; $('#prog').style.width = Math.min(100, el / DRAW_MS * 100) + '%';
@@ -618,6 +623,171 @@ function confetti(){
     if (t - t0 < 3500) requestAnimationFrame(step); else c2.clearRect(0, 0, W, H);
   })(t0);
 }
+// ===== 背景音樂：Web Audio 即時合成（原創旋律、無外部音檔、無版權問題） =====
+const Music = (() => {
+  let ctx, master, rev, noiseBuf, ana, sess = null, timer = null;
+  const M = n => 440 * Math.pow(2, (n - 69) / 12), ksCache = {}, rr = Math.random;
+  function init(){
+    if (ctx){ if (ctx.state === 'suspended') ctx.resume(); return; }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = .75; master.connect(comp);
+    ana = ctx.createAnalyser(); ana.fftSize = 1024; master.connect(ana);
+    rev = ctx.createConvolver(); const len = ctx.sampleRate * 3, ib = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++){ const d = ib.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (rr() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    rev.buffer = ib; const rg = ctx.createGain(); rg.gain.value = .5; rev.connect(rg); rg.connect(master);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = rr() * 2 - 1;
+  }
+  function bus(vol, wet){ const g = ctx.createGain(), s = ctx.createGain(); g.gain.value = vol; s.gain.value = wet; g.connect(master); g.connect(s); s.connect(rev); return {g, s}; }
+  function outGain(out, t, o, defA){
+    const g = ctx.createGain(), a = o.a ?? defA, v = o.v ?? .1; let end;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a);
+    if (o.dec){ g.gain.setTargetAtTime(0, t + a, o.dec); end = t + a + o.dec * 7; }
+    else { const h = t + Math.max(a, o.dur || 0), r = o.r ?? .3; g.gain.setValueAtTime(v, h); g.gain.linearRampToValueAtTime(0, h + r); end = h + r; }
+    if (o.pan){ const p = ctx.createStereoPanner(); p.pan.value = o.pan; g.connect(p); p.connect(out); } else g.connect(out);
+    return {g, end};
+  }
+  function filt(input, t, o, dur){
+    const fl = ctx.createBiquadFilter(); fl.type = o.ft || 'lowpass'; fl.frequency.setValueAtTime(o.lp, t);
+    if (o.lp2) fl.frequency.exponentialRampToValueAtTime(o.lp2, t + (o.lpT || dur || .5)); fl.Q.value = o.q ?? .7; fl.connect(input); return fl;
+  }
+  // 基本音色
+  function tone(out, f, t, dur, o = {}){
+    o.dur = dur; const {g, end} = outGain(out, t, o, .005); let input = g;
+    if (o.lp) input = filt(input, t, o, dur);
+    if (o.trem){ const am = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(); am.gain.value = .6; lfo.frequency.value = o.trem; lg.gain.value = .4;
+      lfo.connect(lg); lg.connect(am.gain); am.connect(input); input = am; lfo.start(t); lfo.stop(end + .05); }
+    for (const d of (o.det ? [-o.det, o.det] : [0])){
+      const os = ctx.createOscillator(); os.type = o.type || 'sine'; os.frequency.setValueAtTime(f, t);
+      if (o.glide) os.frequency.exponentialRampToValueAtTime(o.glide, t + (o.glideT || dur || .2)); os.detune.value = d; os.connect(input); os.start(t); os.stop(end + .05);
+    }
+  }
+  function noise(out, t, o = {}){
+    const {g, end} = outGain(out, t, o, .002);
+    const fl = ctx.createBiquadFilter(); fl.type = o.ft || 'highpass'; fl.frequency.setValueAtTime(o.f || 6000, t);
+    if (o.f2) fl.frequency.exponentialRampToValueAtTime(o.f2, t + (o.dur || .5)); fl.Q.value = o.q ?? 1; fl.connect(g);
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true; src.connect(fl); src.start(t, rr() * 1.5); src.stop(end + .05);
+  }
+  const kick = (out, t, v, f0, f1, dec) => tone(out, f0, t, 0, {v, dec, a: .002, glide: f1, glideT: .12});
+  function bell(out, f, t, v, dec, pan){ tone(out, f, t, 0, {v, dec, pan}); tone(out, f * 2, t, 0, {v: v * .35, dec: dec * .5, pan}); tone(out, f * 4.01, t, 0, {v: v * .12, dec: dec * .25, pan}); }
+  function pluck(out, f, t, v, pan){
+    const k = Math.round(f * 10); let b = ksCache[k];
+    if (!b){ const sr = ctx.sampleRate, len = Math.floor(sr * 2.2), N = Math.max(2, Math.round(sr / f)); b = ctx.createBuffer(1, len, sr); const d = b.getChannelData(0);
+      for (let i = 0; i < N; i++) d[i] = rr() * 2 - 1;
+      for (let i = N; i < len; i++) d[i] = .5 * (d[i - N] + d[i - N + 1 < i ? i - N + 1 : i - N]) * .996; ksCache[k] = b; }
+    const src = ctx.createBufferSource(), g = ctx.createGain(), fl = ctx.createBiquadFilter(); src.buffer = b; fl.type = 'lowpass'; fl.frequency.value = 3200; g.gain.value = v;
+    src.connect(fl); fl.connect(g); if (pan){ const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out); } else g.connect(out); src.start(t); src.stop(t + 2.2);
+  }
+  function gong(out, f, t, v){ [[1, 1], [1.48, .6], [2.03, .45], [2.6, .3], [3.3, .2], [4.1, .12]].forEach(([p, w]) => tone(out, f * p, t, 0, {v: v * w, a: .04, dec: 1.4 / Math.sqrt(p)})); noise(out, t, {ft: 'lowpass', f: 400, v: v * .3, dec: .4}); }
+  const pad = (out, notes, t, dur, v, lp) => notes.forEach(n => tone(out, M(n), t, dur, {type: 'sawtooth', det: 7, v, a: dur * .35, r: 1.2, lp}));
+  const riser = (out, t, d) => noise(out, t, {ft: 'bandpass', f: 250, f2: 5000, dur: d, q: 1.5, a: d, v: .1, r: .05});
+
+  // 五款曲風：step 每 16 分音符呼叫一次；I = 緊張度 0~1（待機 .3、抽獎中升到 1）；sting = 揭曉瞬間的收尾
+  const TR = {
+    crystal: {name: '🔮 水晶占卜', desc: '音樂盒琶音＋迷霧和弦，最夢幻', bpm: I => 70 + 16 * I, vol: .8, wet: .55,
+      chords: [[57, 60, 64, 71], [53, 57, 60, 64], [50, 53, 57, 64], [52, 57, 59, 62]],
+      step(i, t, I, s, o){
+        const bar = Math.floor(i / 16) % 4, st = i % 16, ch = this.chords[bar], bd = s.sx * 16, fast = I > .62;
+        if (st === 0){ pad(o, ch, t, bd, .018 + .014 * I, 700 + 1600 * I); tone(o, M(ch[0] - 24), t, bd, {v: .16, a: .4, r: 1}); }
+        const arp = [...ch.map(n => n + 12), ch[1] + 24], seq = [0, 1, 2, 3, 4, 3, 2, 1];
+        if (st % 2 === 0 || fast) bell(o, M(arp[seq[(fast ? st : st >> 1) % 8]]), t, .05 + .07 * I, .5, st % 4 < 2 ? -.4 : .4);
+        if (I > .8 && rr() < .3) bell(o, M(arp[Math.floor(rr() * 5)] + 12), t, .03, .3, rr() - .5);
+      },
+      sting(o, t){ [69, 73, 76, 81, 85, 88].forEach((n, k) => bell(o, M(n), t + k * .035, .12, 1.4, k % 2 ? .5 : -.5)); pad(o, [45, 57, 61, 64, 69], t, 1.6, .03, 2400); noise(o, t, {f: 7000, v: .05, dec: .8}); }
+    },
+    detective: {name: '🕵️ 黑貓偵探', desc: '撥弦低音＋顫音鐵琴，懸疑爵士', bpm: I => 88 + 14 * I, vol: .85, wet: .35,
+      line: [45, 45, 48, 50, 51, 50, 48, 47, 45, 45, 48, 50, 51, 52, 55, 56],
+      step(i, t, I, s, o){
+        const bar = Math.floor(i / 16), st = i % 16;
+        if (st % 2 === 0) tone(o, M(this.line[(bar % 2) * 8 + st / 2]), t, 0, {type: 'triangle', v: .32, dec: .14, lp: 900});
+        if (st % 4 === 2) noise(o, t, {f: 7000, v: .045, dec: .03, pan: .3});
+        if (I > .45 && st % 2 === 1) noise(o, t, {f: 8000, v: .02, dec: .02, pan: -.3});
+        if (I > .25 && (st === 4 || st === 12)) noise(o, t, {ft: 'bandpass', f: 1900, q: 3, v: .16, dec: .04});
+        if (st === 0 && bar % 2 === 0) [57, 60, 64, 67, 71].forEach(n => tone(o, M(n), t, 0, {v: .028, dec: 1.1, trem: 5}));
+        if (st === 8 && bar % 2 === 1) [56, 59, 62, 65].forEach(n => tone(o, M(n), t, 0, {v: .028, dec: .9, trem: 5}));
+        if (I > .7 && st % 4 === 0) kick(o, t, .35, 100, 45, .15);
+      },
+      sting(o, t){ [45, 57, 61, 64, 69].forEach(n => tone(o, M(n), t, .5, {type: 'sawtooth', det: 6, v: .05, a: .02, r: .9, lp: 600, lp2: 3200, lpT: .15}));
+        noise(o, t, {f: 5000, v: .08, dec: .9}); [69, 73, 76, 81].forEach((n, k) => tone(o, M(n), t + .1 + k * .06, 0, {v: .05, dec: 1.2, trem: 5})); kick(o, t, .6, 90, 40, .3); }
+    },
+    pulse: {name: '🥁 暗夜鼓動', desc: '心跳低鼓＋時鐘滴答，越抽越快', bpm: I => 56 + 74 * I, vol: .6, wet: .3,
+      step(i, t, I, s, o){
+        const st = i % 16, bd = s.sx * 16;
+        if (st % 4 === 0) kick(o, t, .9, 85, 38, .2);
+        if (st % 4 === 1) kick(o, t, .5, 75, 36, .15);
+        if (st % 4 === 2) noise(o, t, {ft: 'bandpass', f: st % 8 === 2 ? 3200 : 2400, q: 9, v: .1, dec: .015});
+        if (st === 0){ tone(o, M(33), t, bd, {type: 'sawtooth', v: .05, a: .3, r: .5, lp: 160 + 500 * I}); tone(o, M(40), t, bd, {type: 'sawtooth', v: .035, a: .3, r: .5, lp: 160 + 500 * I}); }
+        if (I > .45 && st === 0) [81, 82].forEach(n => tone(o, M(n), t, bd, {v: .012 + .03 * (I - .45), a: .2, r: .3, trem: 7}));
+      },
+      sting(o, t){ kick(o, t, 1, 60, 28, .9); gong(o, M(40), t, .25); [45, 57, 61, 64, 69].forEach(n => tone(o, M(n), t, 1.2, {type: 'sawtooth', det: 8, v: .04, a: .03, r: 1, lp: 2600})); noise(o, t, {f: 4500, v: .09, dec: 1}); }
+    },
+    star: {name: '🌌 星際訊號', desc: '電子琶音＋聲納訊號，科技感', bpm: I => 104 + 16 * I, vol: .8, wet: .45,
+      seq: [57, 64, 60, 65, 57, 64, 67, 65, 57, 64, 60, 65, 69, 67, 65, 64],
+      step(i, t, I, s, o){
+        const st = i % 16, bar = Math.floor(i / 16), bd = s.sx * 16;
+        if (st % 2 === 0 || I > .35) tone(o, M(this.seq[st]), t, 0, {type: 'square', v: .045, dec: .09, lp: 500 + 2800 * I, q: 6, pan: st % 2 ? .35 : -.35});
+        if (st === 0) tone(o, M(33), t, bd, {v: .2, a: .3, r: .6});
+        if (st === 0 && bar % 2 === 0) tone(o, 1568, t, 0, {v: .05, dec: .9, glide: 1480, glideT: 1});
+        if (rr() < .1 + .25 * I) tone(o, M(84 + [0, 3, 5, 7, 10][Math.floor(rr() * 5)]), t, 0, {v: .02, dec: .03, pan: rr() * 1.6 - .8});
+        if (I > .55 && st % 4 === 0) kick(o, t, .5, 120, 45, .16);
+        if (I > .75 && st % 2 === 1) noise(o, t, {f: 9000, v: .025, dec: .02});
+      },
+      sting(o, t){ tone(o, 180, t - .35, .4, {type: 'sawtooth', v: .05, a: .3, r: .05, glide: 1800, glideT: .4, lp: 3000});
+        [57, 64, 69, 73, 76].forEach(n => tone(o, M(n), t, 1.3, {type: 'square', det: 10, v: .025, a: .01, r: 1, lp: 4000, lp2: 900, lpT: 1.3}));
+        kick(o, t, .9, 70, 30, .6); noise(o, t, {f: 6000, v: .06, dec: .7}); tone(o, 1760, t + .15, 0, {v: .05, dec: 1.2}); }
+    },
+    east: {name: '🏮 東方祕境', desc: '古箏五聲音階＋鑼鼓，配馬年', bpm: I => 72 + 18 * I, vol: .85, wet: .5,
+      pent: [57, 60, 62, 64, 67, 69, 72, 74, 76], phrase: [4, 3, 1, 0, -1, 2, 3, -1, 5, 4, 3, 1, 2, -1, 0, -1],
+      step(i, t, I, s, o){
+        const st = i % 16, bar = Math.floor(i / 16), bd = s.sx * 16;
+        if (st % 2 === 0){ const k = this.phrase[(bar % 2) * 8 + st / 2]; if (k >= 0) pluck(o, M(this.pent[k]), t, .28, -.2); }
+        if (I > .6 && st % 2 === 1 && rr() < .5) pluck(o, M(this.pent[Math.floor(rr() * 9)] + 12), t, .12, .4);
+        if (st === 0){ tone(o, M(45), t, bd, {v: .06, a: .6, r: .8}); tone(o, M(52), t, bd, {v: .045, a: .6, r: .8}); kick(o, t, .55, 80, 50, .3); }
+        if (st === 10) kick(o, t, .35, 85, 52, .25);
+        if (I > .4 && (st === 6 || st === 14)) tone(o, 880, t, 0, {v: .1, dec: .035});
+        if (I > .75 && st % 2 === 1) tone(o, 1320, t, 0, {v: .04, dec: .025});
+        if (st === 0 && bar % 4 === 0) gong(o, M(40), t, .1);
+      },
+      sting(o, t){ gong(o, M(33), t, .32); [57, 61, 64, 66, 69, 73, 76, 78, 81].forEach((n, k) => pluck(o, M(n), t - .3 + k * .035, .22, k / 9 - .5));
+        [57, 64, 69, 73].forEach(n => pluck(o, M(n), t + .05, .25, 0)); kick(o, t, .8, 70, 40, .5); }
+    }
+  };
+
+  const curI = (s, t) => { const {t0, d, a, b} = s.I; if (d <= 0 || t >= t0 + d) return b; if (t < t0) return a; return a + (b - a) * (t - t0) / d; };
+  function tick(){ const s = sess; if (!s) return;
+    while (s.next < ctx.currentTime + .15){ const I = curI(s, s.next); s.sx = 60 / s.tr.bpm(I) / 4; s.tr.step(s.i, s.next, I, s, s.b.g); s.next += s.sx; s.i++; } }
+  function stop(fade = .5){
+    const s = sess; if (!s) return; sess = null; clearInterval(timer); timer = null; clearTimeout(s.after);
+    const t = ctx.currentTime, g = s.b.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade);
+    setTimeout(() => { s.b.g.disconnect(); s.b.s.disconnect(); }, fade * 1000 + 2500);
+  }
+  function start(key, transient){
+    init(); stop(.3); const tr = TR[key], b = bus(0, tr.wet); b.g.gain.setTargetAtTime(tr.vol, ctx.currentTime, .15);
+    sess = {key, tr, b, i: 0, next: ctx.currentTime + .06, I: {t0: 0, d: 0, a: .3, b: .3}, transient}; timer = setInterval(tick, 25); tick();
+  }
+  // 抽獎：緊張度 3 秒內升到最高＋上升音效，揭曉瞬間收尾；試聽中→回到待機，未試聽→收尾後停止
+  function draw(key, ms){
+    if (!TR[key]) return; init();
+    if (!sess || sess.key !== key) start(key, true);
+    const s = sess, t = ctx.currentTime, d = ms / 1000, vol = s.tr.vol, g = s.b.g.gain;
+    s.I = {t0: t, d, a: Math.max(.4, curI(s, t)), b: 1};
+    riser(s.b.g, t, d);
+    const sb = bus(.95, s.tr.wet); s.tr.sting(sb.g, t + d); setTimeout(() => { sb.g.disconnect(); sb.s.disconnect(); }, ms + 6000);
+    g.cancelScheduledValues(t); g.setValueAtTime(vol, t); g.setValueAtTime(vol, t + d); g.linearRampToValueAtTime(vol * .15, t + d + .06);
+    clearTimeout(s.after);
+    s.after = setTimeout(() => { if (sess !== s) return; if (s.transient) return stop(1.2);
+      const n = ctx.currentTime; s.I = {t0: n, d: 2, a: .3, b: .3}; g.cancelScheduledValues(n); g.setValueAtTime(g.value, n); g.linearRampToValueAtTime(vol, n + 2.5); }, ms + 1200);
+  }
+  function level(){ if (!ana) return 0; const a = new Float32Array(ana.fftSize); ana.getFloatTimeDomainData(a); return Math.sqrt(a.reduce((x, y) => x + y * y, 0) / a.length); }
+  return {TR, start, stop, draw, level, playing: () => !!(sess && !sess.transient), state: () => ctx ? ctx.state : 'none'};
+})();
+const BGM_KEYS = Object.keys(Music.TR);
+$('#bgm').innerHTML = BGM_KEYS.map(k => `<option value="${k}" title="${Music.TR[k].desc}">${Music.TR[k].name}</option>`).join('') + '<option value="none">🔇 不配樂</option>';
+const bgmBtn = $('#bgmBtn');
+function bgmUI(){ const p = Music.playing(); bgmBtn.textContent = p ? '⏸ 停止音樂' : '▶ 試聽音樂'; bgmBtn.classList.toggle('on', p); const k = $('#bgm').value; $('#bgmDesc').textContent = Music.TR[k] ? Music.TR[k].desc : '抽獎時不播放音樂'; }
+bgmBtn.onclick = () => { if (Music.playing()) Music.stop(); else if ($('#bgm').value !== 'none') Music.start($('#bgm').value, false); bgmUI(); bgmBtn.blur(); };
+$('#bgm').onchange = () => { if (Music.playing()){ if ($('#bgm').value === 'none') Music.stop(); else Music.start($('#bgm').value, false); } bgmUI(); $('#bgm').blur(); };
+bgmUI();
 resize();
 </script>
 </body>
