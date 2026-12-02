@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>背景動畫示範｜B 版・純動畫揭曉</title>
+<style>
+  :root{
+    --rose:#d4a5a5; --sage:#a3b9a2; --blue:#9bb0c4; --mustard:#d9bc8c; --lilac:#b3abc9; --clay:#cfa58e; --teal:#93bdb6; --pink:#d3a9c2;
+    --sand:#e2d3bc; --bg:#23262d; --bg2:#2d313a; --text:#efeae3; --muted:#aca8a1; --line2:rgba(155,176,196,.2); --ink:#3b3a40;
+    --mono:Consolas,"Cascadia Mono","Courier New",monospace;
+    --rainbow:linear-gradient(90deg,var(--rose),var(--mustard),var(--sage),var(--teal),var(--blue),var(--lilac),var(--pink));
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{
+    font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;color:var(--text);
+    background:
+      linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/44px 44px,
+      linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px) 0 0/44px 44px,
+      radial-gradient(ellipse 45% 40% at 10% 8%,rgba(212,165,165,.22),transparent 70%),
+      radial-gradient(ellipse 45% 40% at 92% 12%,rgba(155,176,196,.2),transparent 70%),
+      radial-gradient(ellipse 50% 45% at 8% 92%,rgba(147,189,182,.18),transparent 70%),
+      radial-gradient(ellipse 50% 45% at 92% 90%,rgba(179,171,201,.2),transparent 70%),
+      linear-gradient(160deg,var(--bg2),var(--bg));
+  }
+  canvas.layer{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+  #fx{z-index:1;transition:opacity .6s}
+  #fxf{z-index:3}
+  #confetti{z-index:5}
+  .wrap{position:relative;z-index:2;height:100%;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 20px;background:rgba(28,31,36,.55);backdrop-filter:blur(8px);position:relative}
+  header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--rainbow);opacity:.85}
+  header h1{margin:0;font-size:18px;letter-spacing:2px;flex:1;min-width:150px}
+  header h1 small{display:none}
+  header h1 span{background:var(--rainbow);-webkit-background-clip:text;background-clip:text;color:transparent}
+  header h1 small{font-size:12px;color:var(--muted);letter-spacing:1px;margin-left:8px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{background:rgba(255,255,255,.05);color:var(--text);border:1px solid var(--line2);border-radius:20px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+  .grp{align-self:center;font-size:12px;color:var(--muted);letter-spacing:2px;margin:0 2px 0 8px}
+  .chip.on{background:linear-gradient(135deg,var(--sage),var(--blue));color:#23262d;font-weight:bold;border-color:transparent}
+  select{background:rgba(0,0,0,.3);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font:inherit}
+  main{flex:1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 20px 18px;min-height:0}
+  .prizetitle{font-size:clamp(30px,4.2vw,58px);font-weight:bold;letter-spacing:8px;line-height:1.15;
+    background:linear-gradient(90deg,var(--rose),var(--sand) 50%,var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 20px rgba(0,0,0,.4))}
+  .fxname{height:22px;font-size:15px;letter-spacing:3px;color:var(--sand);opacity:0;transition:opacity .3s;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+  .fxname.show{opacity:1}
+  .slots{display:grid;width:100%;justify-content:center;align-content:center;flex:1;min-height:0}
+  .placeholder{grid-column:1/-1;align-self:center;text-align:center;color:var(--muted);font-size:24px;letter-spacing:2px}
+  .card{--cc:var(--sage);background:linear-gradient(160deg,rgba(60,66,76,.62),rgba(40,44,51,.7));border-radius:16px;border:1px solid color-mix(in srgb,var(--cc) 60%,transparent);
+    box-shadow:0 10px 30px rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--pad,14px) 8px;position:relative;min-width:0;min-height:0;overflow:hidden}
+  .card::before,.card::after{content:"";position:absolute;width:16px;height:16px;border:2px solid var(--cc);opacity:.9}
+  .card::before{top:6px;left:6px;border-right:none;border-bottom:none}
+  .card::after{bottom:6px;right:6px;border-left:none;border-top:none}
+  .card .unit{font-size:var(--fs-unit);color:var(--cc);letter-spacing:.1em;white-space:nowrap}
+  .card .name{font-size:var(--fs-name);font-weight:bold;letter-spacing:.08em;line-height:1.2;white-space:nowrap}
+  .card .eid{font-size:var(--fs-unit);color:var(--blue);font-family:var(--mono);letter-spacing:.12em;white-space:nowrap}
+  .card.rolling{visibility:hidden}
+  .card.win{background:linear-gradient(150deg,color-mix(in srgb,var(--cc) 55%,#f6f1ea),#f6f1ea 70%,color-mix(in srgb,var(--cc) 25%,#f6f1ea));border:2px solid var(--cc);
+    box-shadow:0 0 0 4px color-mix(in srgb,var(--cc) 25%,transparent),0 0 40px color-mix(in srgb,var(--cc) 45%,transparent),0 12px 30px rgba(0,0,0,.4);animation:pop .5s ease-out}
+  .card.win .unit{color:color-mix(in srgb,var(--cc) 55%,#3b3a40)} .card.win .name{color:var(--ink)} .card.win .eid{color:#6b6870}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.06)}100%{transform:none;opacity:1}}
+  .controls{display:flex;gap:16px;align-items:center}
+  .drawbtn{font:inherit;font-size:26px;font-weight:bold;padding:12px 56px;border-radius:50px;border:1px solid rgba(255,255,255,.3);cursor:pointer;
+    background:linear-gradient(120deg,var(--rose),var(--mustard) 30%,var(--sage) 55%,var(--blue) 80%,var(--lilac));color:#2a2a2e;letter-spacing:8px;
+    box-shadow:0 0 34px rgba(179,171,201,.4),0 8px 24px rgba(0,0,0,.35)}
+  .drawbtn:disabled{filter:grayscale(.8);opacity:.5;cursor:default}
+  .hint{color:var(--muted);font-size:13px}
+  .progress{width:min(600px,90%);height:4px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
+  .progress i{display:block;height:100%;width:0;background:var(--rainbow)}
+</style>
+</head>
+<body>
+<canvas id="fx" class="layer"></canvas>
+<canvas id="fxf" class="layer"></canvas>
+<canvas id="confetti" class="layer"></canvas>
+<div class="wrap">
+  <header>
+    <h1><span>背景動畫示範</span><small>【B 版・純動畫揭曉】保留 4 款＋新款 6 款・正式系統未修改</small></h1>
+    <div class="chips" id="chips"></div>
+  </header>
+  <main>
+    <div class="prizetitle">三馬齊發獎</div>
+    <div class="fxname" id="fxname"></div>
+    <div class="slots" id="slots"><div class="placeholder">選擇風格後按「開始抽獎」或空白鍵</div></div>
+    <div class="progress"><i id="prog"></i></div>
+    <div class="controls">
+      <label class="hint">一次抽出
+        <select id="count"><option>1</option><option>3</option><option selected>6</option><option>10</option><option>20</option></select> 名
+      </label>
+      <button class="drawbtn" id="go">開始抽獎</button>
+    </div>
+  </main>
+</div>
+
+<script>
+'use strict';
+const PALETTE = ['#d4a5a5','#a3b9a2','#9bb0c4','#d9bc8c','#b3abc9','#cfa58e','#93bdb6','#d3a9c2'];
+const DRAW_MS = 3000, FADE_MS = 600;
+const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const $ = s => document.querySelector(s);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+// ---------- 示範名單 ----------
+const SUR = '陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴徐周葉蘇莊呂江何蕭羅高'.split('');
+const GN = '志明美玲淑芬家豪俊傑怡君雅婷建宏冠宇宗翰佩珊欣怡承恩子涵品妤'.split('');
+const UNITS = ['管理部','財務部','業務一部','生產一課','品保課','研發部','資訊室','倉儲物流課'];
+const people = Array.from({length: 400}, (_, i) => ({unit: pick(UNITS), name: pick(SUR) + pick(GN) + pick(GN), empId: String(100000 + i * 37), table: 1 + (i % 40)}));
+
+// ---------- 全螢幕背景動畫（後層在卡片後方；前層約三分之一粒子飄在卡片前方，揭曉前淡出） ----------
+const fx = $('#fx'), fxf = $('#fxf');
+const ctxB = fx.getContext('2d'), ctxF = fxf.getContext('2d');
+let C = ctxB, W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  for (const c of [fx, fxf, $('#confetti')]){ c.width = W * DPR; c.height = H * DPR; c.getContext('2d').setTransform(DPR, 0, 0, DPR, 0, 0); }
+  if (!running) layout();
+}
+window.addEventListener('resize', resize);
+
+function emoji(ch, x, y, size, rot = 0, flip = false, sx = 1, sy = 1){
+  C.save(); C.translate(x, y); if (rot) C.rotate(rot); C.scale((flip ? -1 : 1) * sx, sy);
+  C.font = `${size}px ${EMOJI_FONT}`; C.textAlign = 'center'; C.textBaseline = 'middle';
+  C.fillText(ch, 0, 0); C.restore();
+}
+function glow(x, y, r, rgb, a){
+  const g = C.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  C.fillStyle = g; C.fillRect(x - r, y - r, r * 2, r * 2);
+}
+function txt(str, x, y, size, fill, o = {}){
+  C.save(); C.font = `${o.weight || 'bold'} ${size}px ${o.font || '"Microsoft JhengHei","PingFang TC",sans-serif'}`;
+  C.textAlign = o.align || 'center'; C.textBaseline = 'middle';
+  if (o.stroke){ C.lineWidth = o.lw || Math.max(3, size * .12); C.strokeStyle = o.stroke; C.lineJoin = 'round'; C.strokeText(str, x, y); }
+  if (o.glow){ C.shadowColor = o.glow; C.shadowBlur = o.blur || 20; }
+  C.fillStyle = fill; C.fillText(str, x, y); C.restore();
+}
+const FRONT = .35;                       // 約三分之一粒子畫在前層
+const fr = () => Math.random() < FRONT;
+const wrapY = (y, span) => ((y % span) + span) % span;
+
+const STYLES = {
+  cute: {name: '可愛', title: '小馬蹦蹦跳', init(){
+      this.f = Array.from({length: 54}, () => ({x: rnd(0, W), y: rnd(0, H + 260), s: rnd(28, 70), v: rnd(110, 260), ph: rnd(0, 6), ch: pick(['💗','💕','✨','🌸','💖','🎀']), fr: fr()}));
+      this.p = Array.from({length: 6}, (_, i) => ({x: W * (i + .5) / 6, s: rnd(90, 140), sp: rnd(5, 7), ph: rnd(0, 3)}));
+    }, draw(t, front){
+      if (!front){
+        glow(W / 2, H * .9, H * .75, '211,169,194', .28);
+        for (const p of this.p){ const b = Math.abs(Math.sin(t * p.sp + p.ph)); emoji('🐴', p.x, H - p.s * .55 - b * 90, p.s, 0, false, 1.1 - b * .15, .88 + b * .2); }
+      }
+      for (const o of this.f) if (o.fr === front) emoji(o.ch, o.x + Math.sin(t * 2 + o.ph) * 30, wrapY(o.y - o.v * t, H + 260) - 100, o.s, Math.sin(t * 3 + o.ph) * .3);
+    }},
+  dizzy: {name: '搞笑', title: '轉到頭暈了', init(){
+      this.m = Array.from({length: 8}, () => ({x: rnd(.05, .95), y: rnd(.08, .92), s: rnd(50, 90), ph: rnd(0, 6), fr: fr()}));
+    }, draw(t, front){
+      const cx = W / 2, cy = H * .55, R = Math.min(W, H);
+      if (!front){ C.globalAlpha *= .3; emoji('🐴', cx, cy, R * .7, t * 2.6, false, 1 + Math.sin(t * 5) * .08, 1 + Math.cos(t * 5) * .08); C.globalAlpha /= .3; }
+      // 外圈星星在後層、內圈在前層，看起來繞著卡片轉
+      const k = front ? 1 : 0, n = k ? 10 : 16, r = R * (k ? .3 : .47), dir = k ? -1 : 1;
+      for (let i = 0; i < n; i++){ const a = i / n * Math.PI * 2 + t * 1.6 * dir; emoji(['⭐','💫','🌀'][i % 3], cx + Math.cos(a) * r * 1.5, cy + Math.sin(a) * r, k ? 44 : 58, a); }
+      for (const o of this.m) if (o.fr === front) emoji(o.ph > 3 ? '😵‍💫' : '💦', o.x * W + Math.sin(t * 6 + o.ph) * 18, o.y * H + Math.cos(t * 5 + o.ph) * 14, o.s, Math.sin(t * 8 + o.ph) * .4);
+    }},
+  tech: {name: '科技', title: '幸運運算中', init(){
+      this.cols = Array.from({length: Math.ceil(W / 22)}, (_, i) => ({x: i * 22 + 6, y: rnd(-H, H), v: rnd(260, 620), c: pick(PALETTE), chars: Array.from({length: 26}, () => Math.random() < .5 ? '0' : '1'), fr: Math.random() < .18}));
+    }, update(dt){ for (const c of this.cols){ c.y += c.v * dt; if (c.y - 26 * 20 > H) c.y = rnd(-200, 0); } },
+    draw(t, front){
+      const base = C.globalAlpha;
+      C.font = `16px Consolas,monospace`; C.textAlign = 'center';
+      for (const c of this.cols){ if (c.fr !== front) continue;
+        for (let j = 0; j < c.chars.length; j++){ const y = c.y - j * 20; if (y < -20 || y > H + 20) continue;
+          C.fillStyle = j === 0 ? '#f6f1ea' : c.c; C.globalAlpha = base * Math.max(0, .6 - j * .022);
+          if (Math.random() < .02) c.chars[j] = c.chars[j] === '0' ? '1' : '0'; C.fillText(c.chars[j], c.x, y); }
+      }
+      C.globalAlpha = base;
+      if (!front){
+        const cx = W / 2, cy = H * .55, R = Math.min(W, H);
+        [[.46, 2, [14, 10], PALETTE[6], .5], [.36, 3, [3, 9], PALETTE[4], -.8], [.27, 4, [60, 30], PALETTE[0], 1.4]].forEach(([r, lw, dash, col, sp]) => {
+          C.save(); C.translate(cx, cy); C.rotate(t * sp); C.setLineDash(dash); C.lineWidth = lw; C.strokeStyle = col; C.globalAlpha = base * .6;
+          C.beginPath(); C.ellipse(0, 0, R * r * 1.5, R * r, 0, 0, Math.PI * 2); C.stroke(); C.restore();
+        });
+      } else {
+        const sy = (t * .55 % 1) * H, g = C.createLinearGradient(0, sy - 80, 0, sy + 10);
+        g.addColorStop(0, 'rgba(147,189,182,0)'); g.addColorStop(1, 'rgba(147,189,182,.3)'); C.fillStyle = g; C.fillRect(0, sy - 80, W, 90);
+      }
+    }},
+  red: {name: '喜氣', title: '紅包下起來', init(){
+      this.f = Array.from({length: 90}, () => ({x: rnd(0, W), y: rnd(-H, H), s: rnd(28, 66), v: rnd(220, 480), r: rnd(0, 6), vr: rnd(-3, 3), ch: pick(['🧧','🧧','💰','🪙','🍊']), fr: fr()}));
+    }, update(dt){ for (const o of this.f){ o.y += o.v * dt; o.r += o.vr * dt; if (o.y > H + 60){ o.y = rnd(-120, -40); o.x = rnd(0, W); } } },
+    draw(t, front){
+      if (!front){
+        glow(W / 2, H * .5, Math.max(W, H) * .6, '217,188,140', .2);
+        C.save(); C.globalAlpha *= .16 + Math.sin(t * 6) * .03; C.fillStyle = '#d9bc8c';
+        C.font = `bold ${Math.min(W / 4.6, H / 2.4)}px "Microsoft JhengHei",sans-serif`; C.textAlign = 'center'; C.textBaseline = 'middle';
+        C.fillText('恭喜發財', W / 2, H * .55); C.restore();
+      }
+      for (const o of this.f) if (o.fr === front) emoji(o.ch, o.x + Math.sin(t * 2 + o.r) * 20, o.y, o.s, o.r);
+    }},
+  dance: {name: '歡樂', title: '大家一起嗨', init(){
+      this.n = Array.from({length: 36}, () => ({x: rnd(.08, .92) * W, y: rnd(0, H + 100), s: rnd(30, 58), v: rnd(80, 180), ph: rnd(0, 6), ch: pick(['🎵','🎶','🎉','✨']), fr: fr()}));
+    }, draw(t, front){
+      if (!front){
+        const base = C.globalAlpha;
+        for (const [ox, b0, col] of [[0, .35, PALETTE[0]], [W, Math.PI - .35, PALETTE[2]], [W * .5, Math.PI / 2, PALETTE[3]]]){
+          const a = b0 + Math.sin(t * 2.2 + ox) * .55, len = Math.hypot(W, H);
+          C.save(); C.translate(ox, -20); C.rotate(a); const g = C.createLinearGradient(0, 0, len, 0);
+          g.addColorStop(0, col + 'aa'); g.addColorStop(1, col + '00'); C.fillStyle = g; C.globalAlpha = base * .6;
+          C.beginPath(); C.moveTo(0, 0); C.lineTo(len, -len * .12); C.lineTo(len, len * .12); C.closePath(); C.fill(); C.restore();
+        }
+        emoji('🪩', W / 2, 70, 90, t * 2.5);
+        const b1 = Math.abs(Math.sin(t * 7)), b2 = Math.abs(Math.cos(t * 7));
+        emoji('🕺', W * .09, H - 110 - b1 * 50, 170, Math.sin(t * 7) * .2);
+        emoji('💃', W * .91, H - 110 - b2 * 50, 170, Math.cos(t * 7) * .2);
+      }
+      for (const o of this.n) if (o.fr === front) emoji(o.ch, o.x + Math.sin(t * 2 + o.ph) * 40, wrapY(o.y - o.v * t, H + 100), o.s, Math.sin(t * 3 + o.ph) * .4);
+    }},
+  race: {name: '熱血', title: '一馬當先衝刺', init(){
+      this.l = Array.from({length: 4}, (_, i) => ({y: H * (.3 + i * .19), s: rnd(100, 150), v: rnd(.55, .85), ph: rnd(0, 1), fr: i % 2 === 1}));
+      this.sp = Array.from({length: 46}, () => ({y: rnd(0, H), w: rnd(80, 260), v: rnd(900, 1800), x: rnd(0, W), c: pick(PALETTE), fr: fr()}));
+    }, update(dt){ for (const s of this.sp){ s.x -= s.v * dt; if (s.x + s.w < 0){ s.x = W + rnd(0, 200); s.y = rnd(0, H); } } },
+    draw(t, front){
+      for (const s of this.sp){ if (s.fr !== front) continue;
+        const g = C.createLinearGradient(s.x, 0, s.x + s.w, 0); g.addColorStop(0, s.c + '00'); g.addColorStop(1, s.c + 'cc'); C.fillStyle = g; C.fillRect(s.x, s.y, s.w, 3); }
+      if (!front){
+        C.strokeStyle = 'rgba(217,188,140,.5)'; C.lineWidth = 3; C.setLineDash([40, 40]); C.lineDashOffset = t * 400;
+        for (const l of this.l){ C.beginPath(); C.moveTo(0, l.y + l.s * .45); C.lineTo(W, l.y + l.s * .45); C.stroke(); }
+        C.setLineDash([]);
+        emoji('🏁', W - 60, H * .2, 70, Math.sin(t * 10) * .15);
+      }
+      for (const l of this.l){ if (l.fr !== front) continue;
+        const x = ((t * l.v + l.ph) % 1.3) * (W + 400) - 200, hop = Math.abs(Math.sin(t * 18 + l.ph * 9)) * 16;
+        emoji('💨', x - l.s * .9, l.y + 10, l.s * .5); emoji('🏇', x, l.y - hop, l.s, 0, true);
+      }
+    }},
+  // ===================== 有梗系列 =====================
+  curtain: {group: 'meme', name: '窗簾梗', title: '拉開好運簾', ownFront: true, init(){
+      this.sp = Array.from({length: 46}, () => ({x: rnd(0, W), y: rnd(80, H), s: rnd(18, 42), ph: rnd(0, 6)}));
+    }, draw(t, front){
+      const s = t * 1000, ease = x => x < 0 ? 0 : x > 1 ? 1 : (1 - Math.cos(x * Math.PI)) / 2;
+      const cover = ease((s - 100) / 1000) * (1 - ease((s - 1900) / 800));   // 0.1～1.1 秒關上，1.9～2.7 秒拉開
+      if (!front){
+        glow(W / 2, H * .1, H, '217,188,140', .3);
+        if (s > 1900){ const a = Math.min(1, (s - 1900) / 400); for (const p of this.sp){ C.save(); C.globalAlpha *= a * (.5 + .5 * Math.sin(t * 8 + p.ph)); emoji('✨', p.x, p.y, p.s); C.restore(); } }
+        return;
+      }
+      const pw = W / 2 * (.06 + .9 * cover), sway = Math.sin(t * 3) * 14 * cover;
+      const panel = left => {
+        const x0 = left ? 0 : W - pw, g = C.createLinearGradient(x0, 0, x0 + pw, 0), folds = 10;
+        for (let i = 0; i <= folds; i++) g.addColorStop(i / folds, i % 2 ? '#c39499' : '#7a5260');
+        C.fillStyle = g; C.beginPath();
+        if (left){ C.moveTo(0, 0); C.lineTo(pw, 0); C.quadraticCurveTo(pw + sway, H * .6, pw - 14 + sway * 1.6, H); C.lineTo(0, H); }
+        else { C.moveTo(W, 0); C.lineTo(W - pw, 0); C.quadraticCurveTo(W - pw - sway, H * .6, W - pw + 14 - sway * 1.6, H); C.lineTo(W, H); }
+        C.closePath(); C.fill();
+        const sh = C.createLinearGradient(0, 0, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)'); C.fillStyle = sh; C.fill();
+        C.strokeStyle = 'rgba(217,188,140,.85)'; C.lineWidth = 5; C.stroke();
+      };
+      panel(true); panel(false);
+      // 窗簾帷幔與流蘇
+      const vh = 74, vg = C.createLinearGradient(0, 0, 0, vh); vg.addColorStop(0, '#5e3c46'); vg.addColorStop(1, '#8f5f66');
+      C.fillStyle = vg; C.fillRect(0, 0, W, vh);
+      for (let x = 0; x < W + 80; x += 80){ C.beginPath(); C.arc(x + 40, vh, 40, 0, Math.PI); C.fill(); emoji('🔸', x + 40, vh + 44, 18); }
+      C.fillStyle = '#d9bc8c'; C.fillRect(0, vh - 6, W, 4);
+      txt('✦ 拉開好運簾・好運滾滾來 ✦', W / 2, vh / 2 - 2, 30, '#f3dfb4', {glow: '#d9bc8c', blur: 14});
+      if (cover > .5){ C.save(); C.globalAlpha *= (cover - .5) * 2; txt('好運即將揭「簾」！', W / 2, H * .56, Math.min(W * .07, 96), '#f6e3b8', {stroke: 'rgba(60,30,40,.85)', glow: '#d9bc8c', blur: 30}); C.restore(); }
+    }},
+  danmaku: {group: 'meme', name: '直播彈幕', title: '彈幕刷起來', init(){
+      const cols = ['#ffffff', '#ffe08a', '#ffc0c0', '#bdf2d5', '#c6dcff', '#e7cfff'], rows = Math.max(4, Math.floor((H - 160) / 54));
+      this.c = Array.from({length: 64}, (_, i) => ({s: pick(DANMAKU), y: 120 + (i % rows) * 54 + rnd(-6, 6), x: rnd(.1, 1.7) * W, v: rnd(380, 760), size: rnd(26, 44), col: pick(cols), fr: Math.random() < .45}));
+      this.h = Array.from({length: 22}, () => ({off: rnd(0, 1), v: rnd(.5, .9), sx: rnd(-50, 30), ch: pick(['❤️','💖','👍','😍','🔥']), s: rnd(28, 48)}));
+    }, update(dt){ for (const m of this.c){ m.x -= m.v * dt; if (m.x < -m.s.length * m.size * 1.1){ m.x = W + rnd(0, 300); m.s = pick(DANMAKU); } } },
+    draw(t, front){
+      if (!front){
+        C.save(); C.fillStyle = 'rgba(0,0,0,.5)'; C.beginPath(); C.roundRect(22, 84, 370, 52, 12); C.fill(); C.restore();
+        C.save(); C.fillStyle = '#e0525a'; C.beginPath(); C.roundRect(32, 94, 88, 32, 8); C.fill(); C.restore();
+        txt('● LIVE', 76, 110, 20, '#fff');
+        txt(`👀 ${(9527 + Math.floor(t * 1321)).toLocaleString()} 人觀看中`, 136, 110, 22, '#f2ede5', {align: 'left', weight: 'normal'});
+        for (const h of this.h){ const p = (h.off + t * h.v) % 1; C.save(); C.globalAlpha *= Math.sin(p * Math.PI); emoji(h.ch, W - 90 + h.sx + Math.sin(p * 12) * 24, H - 60 - p * H * .7, h.s * (.7 + p * .5)); C.restore(); }
+      }
+      for (const m of this.c) if (m.fr === front) txt(m.s, m.x, m.y, m.size, m.col, {align: 'left', stroke: 'rgba(0,0,0,.8)', lw: 6});
+    }},
+  gacha: {group: 'meme', name: '抽卡', title: '十連抽 SSR 確定', init(){
+      this.st = Array.from({length: 56}, () => ({a: rnd(0, 6.283), d: rnd(0, 1), v: rnd(.25, .6), s: rnd(16, 36), fr: fr()}));
+      this.beams = Array.from({length: 8}, (_, i) => ({x: rnd(.05, .95) * W, t0: rnd(0, 1.2), w: rnd(40, 120), fr: i % 3 === 0}));
+    }, draw(t, front){
+      const r = t < 1 ? {k: 'R', c: '155,176,196'} : t < 1.9 ? {k: 'SR', c: '186,150,240'} : {k: 'SSR', c: '255,210,110'};
+      const cx = W / 2, cy = H * .55;
+      if (!front){
+        C.save(); C.translate(cx, cy); C.rotate(t * .7); const n = 28, R = Math.hypot(W, H);
+        for (let i = 0; i < n; i++){ C.beginPath(); C.moveTo(0, 0); C.arc(0, 0, R, i / n * 6.283, (i + .5) / n * 6.283); C.closePath(); C.fillStyle = `rgba(${r.c},${i % 2 ? .1 : .2})`; C.fill(); }
+        C.restore();
+        glow(cx, cy, Math.min(W, H) * .65, r.c, r.k === 'SSR' ? .6 : .35);
+      }
+      for (const b of this.beams) if (b.fr === front){
+        const p = (((t - b.t0) % 1.2) + 1.2) % 1.2 / 1.2, a = Math.sin(p * Math.PI), g = C.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, `rgba(${r.c},0)`); g.addColorStop(.5, `rgba(${r.c},${.6 * a})`); g.addColorStop(1, `rgba(${r.c},0)`); C.fillStyle = g; C.fillRect(b.x - b.w / 2, 0, b.w, H);
+      }
+      for (const s of this.st) if (s.fr === front){ const d = (s.d + t * s.v) % 1, R = Math.hypot(W, H) * .6 * d; emoji(r.k === 'SSR' ? '🌟' : '✨', cx + Math.cos(s.a) * R * 1.3, cy + Math.sin(s.a) * R, s.s * (.6 + d)); }
+      if (front){
+        const size = (r.k === 'SSR' ? Math.min(W * .22, H * .4) : Math.min(W * .13, H * .26)) * (1 + Math.sin(t * 12) * .04);
+        txt(r.k, cx, cy, size, `rgb(${r.c})`, {stroke: 'rgba(40,28,10,.85)', lw: size * .06, glow: `rgb(${r.c})`, blur: 40, font: 'Impact,"Arial Black",sans-serif'});
+        if (r.k === 'SSR') txt('★★★★★ 確定演出！', cx, cy + size * .62, Math.min(50, W * .032), '#fff3c4', {stroke: 'rgba(0,0,0,.65)', glow: '#ffd36e'});
+      }
+    }},
+  stock: {group: 'meme', name: '股市梗', title: '年終一路長紅', init(){
+      let v = 100; this.k = Array.from({length: 64}, () => { const o = v; v += rnd(-2.5, 5.5); return {o, c: v, h: Math.max(o, v) + rnd(0, 3), l: Math.min(o, v) - rnd(0, 3)}; });
+      this.min = Math.min(...this.k.map(k => k.l)); this.max = Math.max(...this.k.map(k => k.h));
+      this.tags = Array.from({length: 20}, () => ({x: rnd(.05, .95) * W, y: rnd(0, H + 200), v: rnd(90, 210), s: pick(['漲停！','漲停！','🚀','📈','🐂','加碼！','▲9.99%','🧧']), fr: fr()}));
+      this.tw = 0;
+    }, draw(t, front){
+      if (!front){
+        const L = 40, R0 = W - 60, T = 120, B = H - 90, cw = (R0 - L) / this.k.length;
+        const shown = Math.min(this.k.length, Math.floor(this.k.length * Math.min(1, t / 2.6)) + 1);
+        const Y = v => B - (v - this.min) / (this.max - this.min) * (B - T);
+        C.strokeStyle = 'rgba(255,255,255,.07)'; C.lineWidth = 1;
+        for (let i = 0; i < 6; i++){ const y = T + (B - T) * i / 5; C.beginPath(); C.moveTo(L, y); C.lineTo(R0, y); C.stroke(); }
+        for (let i = 0; i < shown; i++){
+          const k = this.k[i], x = L + i * cw + cw / 2, col = k.c >= k.o ? '#e05a62' : '#4fb07c';
+          C.strokeStyle = col; C.fillStyle = col; C.lineWidth = 2;
+          C.beginPath(); C.moveTo(x, Y(k.h)); C.lineTo(x, Y(k.l)); C.stroke();
+          C.fillRect(x - cw * .32, Y(Math.max(k.o, k.c)), cw * .64, Math.max(2, Math.abs(Y(k.o) - Y(k.c))));
+        }
+        C.save(); C.strokeStyle = '#ffd36e'; C.lineWidth = 4; C.shadowColor = '#ffd36e'; C.shadowBlur = 16; C.beginPath();
+        for (let i = 0; i < shown; i++){ const x = L + i * cw + cw / 2, y = Y(this.k[i].c); i ? C.lineTo(x, y) : C.moveTo(x, y); } C.stroke(); C.restore();
+        const lk = this.k[shown - 1], lx = L + (shown - 1) * cw + cw / 2;
+        txt(`尾牙指數 ${Math.round(lk.c * 99).toLocaleString()} ▲`, Math.min(lx, R0 - 10), Y(lk.c) - 34, 30, '#ff7a7a', {align: 'right', glow: '#ff6b6b', stroke: 'rgba(0,0,0,.6)'});
+        C.fillStyle = 'rgba(10,12,16,.75)'; C.fillRect(0, H - 44, W, 44);
+        C.save(); C.font = 'bold 22px "Microsoft JhengHei",sans-serif'; const tw = C.measureText(TICKER).width; C.restore();
+        const off = -((t * 240) % tw);
+        for (let x = off; x < W; x += tw) txt(TICKER, x, H - 22, 22, '#ffd7a0', {align: 'left'});
+      }
+      for (const g of this.tags) if (g.fr === front){
+        const y = ((g.y - g.v * t) % (H + 200) + H + 200) % (H + 200) - 60;
+        if (/漲停|加碼|▲/.test(g.s)){ C.save(); C.font = 'bold 30px "Microsoft JhengHei",sans-serif'; const w = C.measureText(g.s).width + 30; C.fillStyle = '#d9474f'; C.beginPath(); C.roundRect(g.x - w / 2, y - 24, w, 48, 24); C.fill(); C.restore(); txt(g.s, g.x, y, 30, '#fff'); }
+        else emoji(g.s, g.x, y, 54, Math.sin(t * 3 + g.x) * .2);
+      }
+    }},
+  ai: {group: 'meme', name: 'AI 梗', title: 'AI 運算中 99%', init(){
+      this.n = Array.from({length: 48}, () => ({x: rnd(0, W), y: rnd(90, H), vx: rnd(-24, 24), vy: rnd(-24, 24), c: pick(PALETTE)}));
+    }, update(dt){ for (const p of this.n){ p.x += p.vx * dt; p.y += p.vy * dt; if (p.x < 0 || p.x > W) p.vx *= -1; if (p.y < 80 || p.y > H) p.vy *= -1; } },
+    draw(t, front){
+      if (!front){
+        const n = this.n;
+        for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++){
+          const d = Math.hypot(n[i].x - n[j].x, n[i].y - n[j].y); if (d > 240) continue;
+          C.strokeStyle = `rgba(147,189,182,${(1 - d / 240) * .45})`; C.lineWidth = 1.2; C.beginPath(); C.moveTo(n[i].x, n[i].y); C.lineTo(n[j].x, n[j].y); C.stroke();
+          const p = (t * 1.3 + (i * 7 + j * 13) % 10 / 10) % 1;
+          C.fillStyle = '#e6f5ee'; C.beginPath(); C.arc(n[i].x + (n[j].x - n[i].x) * p, n[i].y + (n[j].y - n[i].y) * p, 2.4, 0, 7); C.fill();
+        }
+        for (const p of n){ C.fillStyle = p.c; C.beginPath(); C.arc(p.x, p.y, 4 + Math.sin(t * 6 + p.x) * 1.5, 0, 7); C.fill(); }
+      } else {
+        const top = (document.querySelector('header')?.getBoundingClientRect().bottom || 60) + 12, cw2 = Math.min(560, W * .38);
+        const shown = Math.min(AI_LINES.length, Math.floor(t / .38) + 1), first = Math.max(0, shown - 3);
+        C.save(); C.fillStyle = 'rgba(10,14,18,.8)'; C.strokeStyle = 'rgba(147,189,182,.6)'; C.lineWidth = 1.5; C.beginPath(); C.roundRect(20, top, cw2, 3 * 30 + 22, 12); C.fill(); C.stroke(); C.restore();
+        for (let i = first; i < shown; i++){
+          const full = AI_LINES[i], line = i === shown - 1 ? full.slice(0, Math.floor(((t / .38) % 1) * full.length) + 1) : full;
+          txt(line, 36, top + 26 + (i - first) * 30, 19, i === shown - 1 ? '#c9f2df' : '#8fbfae', {align: 'left', weight: 'normal', font: 'Consolas,"Microsoft JhengHei",monospace'});
+        }
+        const pct = t < 1.2 ? Math.floor(t / 1.2 * 99) : 99, cx = W / 2, cy = H * .55, pw = Math.min(760, W * .62);
+        C.save(); C.fillStyle = 'rgba(18,22,28,.86)'; C.strokeStyle = '#93bdb6'; C.lineWidth = 2; C.beginPath(); C.roundRect(cx - pw / 2, cy - 95, pw, 190, 20); C.fill(); C.stroke(); C.restore();
+        txt('🤖 AI 好運演算中…', cx, cy - 50, 34, '#e8f6f1');
+        const bw = pw - 80, bx = cx - bw / 2; C.fillStyle = 'rgba(255,255,255,.1)'; C.beginPath(); C.roundRect(bx, cy - 12, bw, 26, 13); C.fill();
+        const g = C.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, '#93bdb6'); g.addColorStop(1, '#b3abc9'); C.fillStyle = g; C.beginPath(); C.roundRect(bx, cy - 12, bw * pct / 100, 26, 13); C.fill();
+        txt(`${pct}%`, cx, cy + 1, 18, '#1f2328');
+        if (pct === 99){ C.save(); C.globalAlpha *= .6 + .4 * Math.sin(t * 8); txt('（卡在 99% 是 AI 的傳統，請稍候）', cx, cy + 45, 20, '#d8d2c8', {weight: 'normal'}); C.restore(); }
+        txt('金簾獎等級 AI 模型認證', cx, cy + 76, 14, '#8f8b85', {weight: 'normal'});
+      }
+    }},
+  relay: {group: 'meme', name: '馬年交棒', title: '馬上有錢・羊羊得意', init(){
+      this.fw = []; this.next = 0;
+      this.fu = Array.from({length: 26}, () => ({x: rnd(0, W), y: rnd(-H, H), v: rnd(120, 260), r: rnd(0, 6), vr: rnd(-1.5, 1.5), s: rnd(36, 62), fr: fr()}));
+    }, update(dt, t){
+      if (t > this.next){
+        this.next = t + rnd(.22, .4);
+        const x = rnd(.1, .9) * W, y = rnd(.12, .5) * H, col = pick(PALETTE.concat(['#ffd36e', '#ff9a8a', '#fff1c1']));
+        const front = Math.random() < .5; for (let i = 0; i < 48; i++){ const a = i / 48 * 6.283, sp = rnd(150, 330); this.fw.push({x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col, fr: front}); }
+      }
+      for (const p of this.fw){ p.vy += 170 * dt; p.vx *= .985; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * .9; }
+      this.fw = this.fw.filter(p => p.life > 0);
+      for (const f of this.fu){ f.y += f.v * dt; f.r += f.vr * dt; if (f.y > H + 60){ f.y = rnd(-120, -40); f.x = rnd(0, W); } }
+    }, draw(t, front){
+      if (!front){
+        const base = C.globalAlpha; C.save(); for (const p of this.fw){ if (p.fr) continue; C.globalAlpha = Math.max(0, p.life) * base; C.fillStyle = p.col; C.beginPath(); C.arc(p.x, p.y, 3.2, 0, 7); C.fill(); } C.restore();
+        C.save(); C.globalAlpha *= .15; txt('馬上有錢・羊羊得意', W / 2, H * .55, Math.min(W / 7.5, H / 4), '#ffd36e'); C.restore();
+      } else {
+        { const base = C.globalAlpha; C.save(); for (const p of this.fw){ if (!p.fr) continue; C.globalAlpha = Math.max(0, p.life) * base; C.fillStyle = p.col; C.beginPath(); C.arc(p.x, p.y, 3.6, 0, 7); C.fill(); } C.restore(); }
+        const gy = H - 70;
+        C.strokeStyle = 'rgba(217,188,140,.5)'; C.lineWidth = 3; C.setLineDash([36, 30]); C.lineDashOffset = t * 300; C.beginPath(); C.moveTo(0, gy + 40); C.lineTo(W, gy + 40); C.stroke(); C.setLineDash([]);
+        const hx = t < 1.4 ? -150 + (W * .46 + 150) * (t / 1.4) : W * .46 - (t - 1.4) * 60;
+        const sx = t < 1.4 ? W * .46 + 90 : W * .46 + 90 + (W * .6) * ((t - 1.4) / 1.5);
+        const hop = a => Math.abs(Math.sin(t * 16 + a)) * 14;
+        emoji('🐎', hx, gy - hop(0), 120, 0, true);
+        emoji('🐑', sx, gy - hop(1), 110, 0, true);
+        emoji('🧧', t < 1.4 ? hx + 60 : sx + 50, gy - 60 - hop(2), 44, Math.sin(t * 10) * .3);
+        const bubble = (x, y, s) => { C.save(); C.font = 'bold 26px "Microsoft JhengHei",sans-serif'; const w = C.measureText(s).width + 28; C.fillStyle = 'rgba(246,241,234,.95)'; C.beginPath(); C.roundRect(x - w / 2, y - 26, w, 46, 14); C.fill(); C.restore(); txt(s, x, y - 3, 26, '#4a3a3a'); };
+        if (t > 1.0 && t < 2.0) bubble(hx, gy - 110, '交給你了！');
+        if (t > 1.5) bubble(Math.min(sx, W - 120), gy - 110, '羊羊得意～');
+        for (const f of this.fu) if (f.fr){
+          C.save(); C.translate(f.x, f.y); C.rotate(Math.PI / 4 + f.r * .3); C.fillStyle = '#c9434a'; C.strokeStyle = '#e8c27a'; C.lineWidth = 3;
+          C.fillRect(-f.s / 2, -f.s / 2, f.s, f.s); C.strokeRect(-f.s / 2, -f.s / 2, f.s, f.s); C.restore();
+          txt('福', f.x, f.y, f.s * .62, '#f6d58e');
+        }
+      }
+    }},
+  // ===================== 新款（元素精簡） =====================
+  spot: {group: 'new', name: '天選之人', title: '誰是天選之人', init(){}, draw(t, front){
+      const x = W / 2 + Math.sin(t * 1.7) * W * .36, y = H * .55 + Math.sin(t * 2.3 + 1) * H * .26, r = Math.min(W, H) * .2;
+      if (!front){
+        // 天花板打下來的光束
+        C.save(); const g = C.createLinearGradient(W / 2, 0, x, y); g.addColorStop(0, 'rgba(255,240,200,.35)'); g.addColorStop(1, 'rgba(255,240,200,.05)');
+        C.fillStyle = g; C.beginPath(); C.moveTo(W / 2 - 30, 0); C.lineTo(W / 2 + 30, 0); C.lineTo(x + r, y); C.lineTo(x - r, y); C.closePath(); C.fill(); C.restore();
+        return;
+      }
+      C.fillStyle = 'rgba(8,9,12,.8)'; C.fillRect(0, 0, W, H);
+      C.save(); C.globalCompositeOperation = 'destination-out';
+      const h = C.createRadialGradient(x, y, r * .7, x, y, r); h.addColorStop(0, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)');
+      C.fillStyle = h; C.beginPath(); C.arc(x, y, r, 0, 7); C.fill(); C.restore();
+      C.strokeStyle = 'rgba(255,236,190,.55)'; C.lineWidth = 3; C.beginPath(); C.arc(x, y, r * .86, 0, 7); C.stroke();
+      txt('誰是今晚的天選之人…？', W / 2, H * .14, Math.min(54, W * .034), '#f6e7c4', {glow: '#ffe2a0', blur: 24});
+    }},
+  heart: {group: 'new', name: '心跳加速', title: '心跳加速中', init(){}, draw(t, front){
+      const beats = τ => 1.5 * τ + .38 * τ * τ;            // 心跳越來越快：約 90 → 180 bpm
+      const beat = beats(t) % 1, pulse = Math.max(0, 1 - beat * 4);
+      if (!front){
+        C.save(); C.globalAlpha *= .16 + pulse * .2; emoji('❤️', W / 2, H * .55, Math.min(W, H) * (.55 + pulse * .06)); C.restore();
+        const v = C.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.hypot(W, H) * .6);
+        v.addColorStop(0, 'rgba(224,82,90,0)'); v.addColorStop(1, `rgba(224,82,90,${.15 + pulse * .35})`); C.fillStyle = v; C.fillRect(0, 0, W, H);
+        return;
+      }
+      // 心電圖：最新的波形在右端，往左捲動
+      const wave = p => p < .05 ? Math.sin(p / .05 * Math.PI) * .12 : p < .1 ? 0 : p < .12 ? -(p - .1) / .02 * .18
+        : p < .15 ? -.18 + (p - .12) / .03 * 1.18 : p < .18 ? 1 - (p - .15) / .03 * 1.3 : p < .2 ? -.3 + (p - .18) / .02 * .3
+        : p > .3 && p < .42 ? Math.sin((p - .3) / .12 * Math.PI) * .22 : 0;
+      const baseY = H * .58, amp = H * .22, speed = W / 2.2;
+      C.save(); C.strokeStyle = '#ff7b84'; C.lineWidth = 4; C.shadowColor = '#ff5a66'; C.shadowBlur = 18; C.lineJoin = 'round'; C.beginPath();
+      let started = false;
+      for (let x = 0; x <= W; x += 3){ const τ = t - (W - x) / speed; if (τ < 0) continue; const y = baseY - amp * wave(beats(τ) % 1); started ? C.lineTo(x, y) : (C.moveTo(x, y), started = true); }
+      C.stroke(); C.restore();
+      const bpm = Math.round((1.5 + .76 * t) * 60);
+      const top = (document.querySelector('header')?.getBoundingClientRect().bottom || 60) + 12;
+      C.save(); C.fillStyle = 'rgba(10,12,16,.72)'; C.beginPath(); C.roundRect(20, top, 300, 64, 14); C.fill(); C.restore();
+      emoji('❤️', 52, top + 32, 30 * (1 + pulse * .25));
+      txt(`${bpm} bpm`, 80, top + 33, 30, '#ffb3b8', {align: 'left', font: 'Consolas,monospace'});
+      txt('心跳加速中', 300, top + 33, 16, '#c9c3ba', {align: 'right', weight: 'normal'});
+    }},
+  slot: {group: 'new', name: '拉霸 777', title: '777 拉霸', init(){
+      this.sym = ['7', '🍒', '🔔', '💰', '🐴', '⭐'];
+      this.stop = [1.3, 1.75, 2.2];
+    }, draw(t, front){
+      if (!front){ glow(W / 2, H * .55, Math.min(W, H) * .7, '255,210,110', .22 + Math.sin(t * 10) * .05); return; }
+      const pw = Math.min(840, W * .6), ph = Math.min(280, H * .32), cx = W / 2, cy = H * .55, rw = (pw - 80) / 3, sh = ph - 70;
+      C.save(); C.fillStyle = 'rgba(30,24,28,.92)'; C.strokeStyle = '#d9bc8c'; C.lineWidth = 5; C.beginPath(); C.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, 26); C.fill(); C.stroke(); C.restore();
+      for (let i = 0; i < 3; i++){
+        const x0 = cx - pw / 2 + 40 + i * rw, y0 = cy - sh / 2, done = t >= this.stop[i];
+        C.save(); C.fillStyle = '#f6f1ea'; C.beginPath(); C.roundRect(x0 + 6, y0, rw - 12, sh, 14); C.fill(); C.clip();
+        const off = done ? 0 : (t * 14 + i * .37) % this.sym.length;
+        for (let k = -1; k <= 1; k++){
+          const idx = done ? 0 : (Math.floor(off) + k + this.sym.length * 3) % this.sym.length, dy = done ? k * sh * .8 : (k - (off % 1)) * sh * .8;
+          const s = this.sym[idx], y = cy + dy;
+          if (s === '7') txt('7', x0 + rw / 2, y, sh * .78, '#d9474f', {stroke: '#7a1f24', lw: 6, font: 'Impact,"Arial Black",sans-serif'});
+          else emoji(s, x0 + rw / 2, y, sh * .55);
+        }
+        C.restore();
+      }
+      if (t >= this.stop[2]){ C.save(); C.globalAlpha *= .6 + .4 * Math.sin(t * 16); txt('JACKPOT!', cx, cy - ph / 2 - 40, Math.min(72, W * .05), '#ffd36e', {stroke: 'rgba(60,30,10,.85)', glow: '#ffd36e', blur: 30, font: 'Impact,"Arial Black",sans-serif'}); C.restore(); }
+      else txt('🎰 拉霸中…', cx, cy - ph / 2 - 34, 30, '#f2e6cf', {stroke: 'rgba(0,0,0,.6)'});
+    }},
+  koi: {group: 'new', name: '錦鯉附身', title: '轉發錦鯉・好運上身', init(){ this.rp = []; this.next = 0; },
+    update(dt, t){
+      if (t > this.next){ this.next = t + .35; this.rp.push({x: rnd(.1, .9) * W, y: rnd(.2, .9) * H, r: 0}); }
+      for (const r of this.rp) r.r += dt * 140; this.rp = this.rp.filter(r => r.r < 260);
+    }, draw(t, front){
+      const koi = (a, color, spot) => {
+        const x = W / 2 + Math.cos(a) * W * .36, y = H * .56 + Math.sin(a) * H * .3, ang = a + Math.PI / 2, L = Math.min(W, H) * .2, wag = Math.sin(t * 14) * .35;
+        C.save(); C.translate(x, y); C.rotate(ang);
+        C.fillStyle = color; C.beginPath(); C.moveTo(-L * .5, 0); C.lineTo(-L * .85, -L * .2 + wag * L * .3); C.lineTo(-L * .85, L * .2 + wag * L * .3); C.closePath(); C.fill();   // 尾巴
+        C.beginPath(); C.ellipse(0, 0, L * .55, L * .2, 0, 0, 7); C.fill();                                                                                             // 身體
+        C.fillStyle = spot; C.beginPath(); C.ellipse(L * .1, -L * .03, L * .18, L * .1, .3, 0, 7); C.fill(); C.beginPath(); C.ellipse(-L * .25, L * .04, L * .12, L * .07, -.2, 0, 7); C.fill();
+        C.fillStyle = color; C.beginPath(); C.ellipse(0, -L * .2, L * .14, L * .07, -.5, 0, 7); C.fill(); C.beginPath(); C.ellipse(0, L * .2, L * .14, L * .07, .5, 0, 7); C.fill();   // 鰭
+        C.fillStyle = '#222'; C.beginPath(); C.arc(L * .42, -L * .07, L * .025, 0, 7); C.fill(); C.beginPath(); C.arc(L * .42, L * .07, L * .025, 0, 7); C.fill();
+        C.restore();
+      };
+      if (!front){
+        glow(W / 2, H * .56, Math.max(W, H) * .55, '147,189,182', .2);
+        C.save(); for (const r of this.rp){ C.strokeStyle = `rgba(200,235,228,${(1 - r.r / 260) * .5})`; C.lineWidth = 2; C.beginPath(); C.ellipse(r.x, r.y, r.r * 1.4, r.r * .6, 0, 0, 7); C.stroke(); } C.restore();
+        C.save(); C.globalAlpha *= .14; txt('轉發錦鯉・好運上身', W / 2, H * .55, Math.min(W / 8, H / 4.5), '#f0b48a'); C.restore();
+        koi(t * 1.6 + Math.PI, '#f2f0ec', '#e2683e');
+      } else koi(t * 1.6, '#e8784a', '#f6f1ea');
+    }},
+  hongbao: {group: 'new', name: '大紅包開箱', title: '大紅包開箱', init(){ this.coins = []; this.burst = false; },
+    update(dt, t){
+      if (!this.burst && t > 1.85){ this.burst = true; for (let i = 0; i < 40; i++){ const a = rnd(-Math.PI * .95, -Math.PI * .05), sp = rnd(300, 700); this.coins.push({x: W / 2, y: H * .55, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: rnd(0, 6), ch: pick(['🪙', '🪙', '💰', '✨'])}); } }
+      for (const c of this.coins){ c.vy += 700 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.r += dt * 6; }
+    }, draw(t, front){
+      const open = t > 1.85, cx = W / 2, cy = H * .6, w = Math.min(290, W * .2), h = w * 1.28;
+      if (!front){ C.save(); C.translate(cx, cy); C.rotate(t * .5); for (let i = 0; i < 16; i++){ C.rotate(Math.PI / 8); C.fillStyle = `rgba(255,210,110,${open ? .2 : .08})`; C.beginPath(); C.moveTo(0, 0); C.lineTo(Math.hypot(W, H), -80); C.lineTo(Math.hypot(W, H), 80); C.closePath(); C.fill(); } C.restore(); return; }
+      const shake = open ? 0 : Math.sin(t * 34) * .05 * Math.min(1, t / 1.2);
+      C.save(); C.translate(cx, cy); C.rotate(shake);
+      C.fillStyle = '#c9434a'; C.strokeStyle = '#e8c27a'; C.lineWidth = 5; C.beginPath(); C.roundRect(-w / 2, -h / 2, w, h, 18); C.fill(); C.stroke();
+      // 封口：開箱後往上翻
+      C.save(); C.translate(0, -h / 2); C.scale(1, open ? -1 : 1);
+      C.fillStyle = '#b8363d'; C.beginPath(); C.moveTo(-w / 2, 0); C.lineTo(w / 2, 0); C.lineTo(0, h * .32); C.closePath(); C.fill(); C.stroke(); C.restore();
+      C.fillStyle = '#e8c27a'; C.beginPath(); C.arc(0, h * .02, w * .2, 0, 7); C.fill();
+      txt('福', 0, h * .02, w * .24, '#b8363d');
+      C.restore();
+      for (const c of this.coins) emoji(c.ch, c.x, c.y, 46, c.r);
+      txt(open ? '大吉！' : '開箱中…', cx, cy - h / 2 - (open ? h * .32 + 48 : 44), open ? Math.min(80, W * .055) : 32, open ? '#ffd36e' : '#f2e6cf', {stroke: 'rgba(60,20,20,.8)', glow: open ? '#ffd36e' : undefined, blur: 30});
+    }},
+  count: {group: 'new', name: '倒數', title: '倒數 3・2・1', init(){}, draw(t, front){
+      const step = Math.floor(t / .8), p = (t % .8) / .8, labels = ['3', '2', '1', '開！'], cols = ['#d4a5a5', '#d9bc8c', '#93bdb6', '#ffd36e'];
+      const k = Math.min(step, 3), col = cols[k];
+      if (!front){
+        glow(W / 2, H * .55, Math.min(W, H) * .7, '255,230,180', .12 + (1 - p) * .18);
+        C.save(); C.strokeStyle = col; C.globalAlpha *= (1 - p) * .8; C.lineWidth = 6; C.beginPath(); C.arc(W / 2, H * .55, Math.min(W, H) * (.15 + p * .45), 0, 7); C.stroke(); C.restore();
+        return;
+      }
+      const size = Math.min(W, H) * (k === 3 ? .3 : .5) * (1.25 - p * .25);
+      C.save(); C.globalAlpha *= k === 3 ? 1 : 1 - p * .55;
+      txt(labels[k], W / 2, H * .55, size, col, {stroke: 'rgba(20,20,26,.85)', lw: size * .05, glow: col, blur: 40, font: k === 3 ? '"Microsoft JhengHei",sans-serif' : 'Impact,"Arial Black",sans-serif'});
+      C.restore();
+    }}
+
+};
+// 有梗系列用的文字
+const DANMAKU = ['抽我抽我🙋','主管先別抽😂','老闆大氣！','+1','666666','求中一馬當先🐴','我今天有洗手🙏','年終加碼！加碼！','這桌還沒中過😭','前面的讓一下','業務部衝啊','我的錢錢💰','中了請喝飲料🧋','手氣好到爆','再抽一次！','說好的大獎呢','笑死','好運旺旺來','尾牙不中獎＝白來','主持人辛苦了👏','喔喔喔喔喔','今年一定中','下一個就是我','福委會讚讚👍','簾上有名！','哈哈獎我先預約'];
+const TICKER = '慶豐富 尾牙指數 ▲9.99%　｜　好運股 漲停鎖死　｜　加碼概念股 爆量上攻　｜　哈哈獎 ETF 穩定配息　｜　年終一路長紅 🧧　｜　';
+const AI_LINES = ['> 載入同仁好運資料庫…', '> 分析：年資、桌次、今日穿搭', '> 偵測到「很想中獎」的眼神 ×481', '> 計算今晚手氣指數…', '> 模型信心：99.9%', '> 正在說服老闆加碼…', '> 結論：下一位就是你 😎'];
+const ORDER_KEEP = ['tech', 'curtain', 'ai', 'relay'];
+const ORDER_NEW = ['spot', 'heart', 'slot', 'koi', 'hongbao', 'count'];
+const ORDER = ORDER_KEEP.concat(ORDER_NEW);
+
+
+let running = false, raf = 0;
+function runFx(key){
+  const st = STYLES[key]; st.init();
+  $('#fxname').textContent = `${st.name}・${st.title}`; $('#fxname').classList.add('show');
+  const t0 = performance.now(); let last = t0;
+  cancelAnimationFrame(raf);
+  (function frame(now){
+    const t = (now - t0) / 1000, dt = Math.min(.05, (now - last) / 1000), ms = now - t0; last = now;
+    // 後層：0.3 秒淡入，揭曉後 0.6 秒淡出；前層：揭曉前（約 2.3～2.7 秒）先淡出，不擋住得獎名單
+    const envB = Math.min(1, ms / 300) * (ms > DRAW_MS ? Math.max(0, 1 - (ms - DRAW_MS) / FADE_MS) : 1);
+    const envF = st.ownFront ? Math.min(1, ms / 150) * (ms > DRAW_MS ? Math.max(0, 1 - (ms - DRAW_MS) / FADE_MS) : 1)
+      : Math.min(1, ms / 300) * Math.max(0, Math.min(1, (DRAW_MS - 300 - ms) / 400)) * .9;
+    st.update && st.update(dt, t);
+    for (const [c, e, front] of [[ctxB, envB, false], [ctxF, envF, true]]){
+      C = c; c.clearRect(0, 0, W, H);
+      if (e > 0){ c.save(); c.globalAlpha = e; st.draw(t, front); c.restore(); }
+    }
+    if (ms < DRAW_MS + FADE_MS) raf = requestAnimationFrame(frame);
+    else { ctxB.clearRect(0, 0, W, H); ctxF.clearRect(0, 0, W, H); $('#fxname').classList.remove('show'); }
+  })(t0);
+}
+
+// ---------- 名單卡片（與正式系統相同的滿版排版） ----------
+function layout(){
+  const box = $('#slots'), n = box.querySelectorAll('.card').length; if (!n) return;
+  const Wb = box.clientWidth, Hb = box.clientHeight, gap = n > 20 ? 10 : n > 6 ? 12 : 16;
+  let best = null;
+  for (let cols = 1; cols <= Math.min(n, 12); cols++){
+    const rows = Math.ceil(n / cols), cw = (Wb - gap * (cols - 1)) / cols, ch = (Hb - gap * (rows - 1)) / rows;
+    const fs = Math.min((ch - 20) / 2.2, (cw - 20) / 4);
+    if (!best || fs > best.fs) best = {cols, cw, ch, fs};
+  }
+  const fs = Math.max(14, Math.min(best.fs, 240));
+  Object.assign(box.style, {gap: gap + 'px', gridTemplateColumns: `repeat(${best.cols}, ${Math.floor(best.cw)}px)`, gridAutoRows: Math.floor(best.ch) + 'px'});
+  box.style.setProperty('--fs-name', fs + 'px'); box.style.setProperty('--fs-unit', Math.max(11, fs * .3) + 'px');
+  box.style.setProperty('--pad', Math.max(6, Math.min(24, best.ch * .06)) + 'px');
+}
+function fill(c, p){ c.querySelector('.unit').textContent = p.unit; c.querySelector('.name').textContent = p.name; c.querySelector('.eid').textContent = `${p.empId}｜桌次 ${p.table}`; }
+
+let styleSel = 'random', lastKey = null;
+const LABEL = {tech: '💻 科技', curtain: '🪟 拉開好運簾', ai: '🤖 AI 99%', relay: '🐎 馬年交棒',
+  spot: '🔦 天選之人', heart: '💓 心跳加速', slot: '🎰 拉霸 777', koi: '🐟 錦鯉附身', hongbao: '🧧 大紅包開箱', count: '⏱️ 倒數 3・2・1'};
+const chip = (k, l) => `<button class="chip${k === styleSel ? ' on' : ''}" data-k="${k}">${l}</button>`;
+$('#chips').innerHTML = chip('random', '🎲 全部隨機') + chip('random-new', '✨ 隨機新款')
+  + '<span class="grp">保留</span>' + ORDER_KEEP.map(k => chip(k, LABEL[k])).join('')
+  + '<span class="grp">新款</span>' + ORDER_NEW.map(k => chip(k, LABEL[k])).join('');
+$('#chips').onclick = e => { const b = e.target.closest('.chip'); if (!b || running) return; styleSel = b.dataset.k; document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); };
+
+function draw(){
+  if (running) return;
+  running = true; $('#go').disabled = true; $('#go').textContent = '抽獎中…';
+  const n = +$('#count').value, off = Math.floor(Math.random() * PALETTE.length);
+  const picked = [...people].sort(() => Math.random() - .5).slice(0, n);
+  const box = $('#slots');
+  box.innerHTML = picked.map((_, i) => `<div class="card rolling" style="--cc:${PALETTE[(i + off) % PALETTE.length]}"><div class="unit"></div><div class="name"></div><div class="eid"></div></div>`).join('');
+  layout();
+  const cards = [...box.children], last = cards.map(() => 0);
+  let key = styleSel;
+  if (key.startsWith('random')){ const c = (key === 'random-new' ? ORDER_NEW : ORDER).filter(k => k !== lastKey); key = pick(c); }
+  lastKey = key;
+  runFx(key);
+  const t0 = performance.now();
+  (function roll(now){
+    const el = now - t0; $('#prog').style.width = Math.min(100, el / DRAW_MS * 100) + '%';
+    cards.forEach((c, i) => {
+      if (c.dataset.done) return;
+      const settle = DRAW_MS - (n > 1 ? (n - 1 - i) * Math.min(80, 600 / n) : 0);
+      if (el >= settle){ fill(c, picked[i]); c.dataset.done = 1; c.classList.remove('rolling'); c.classList.add('win'); return; }
+    });
+    if (el < DRAW_MS + 20) requestAnimationFrame(roll);
+    else { confetti(); setTimeout(() => $('#prog').style.width = '0', 600); running = false; $('#go').disabled = false; $('#go').textContent = '開始抽獎'; }
+  })(t0);
+}
+$('#go').onclick = draw;
+document.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter'){ e.preventDefault(); draw(); } });
+
+function confetti(){
+  const cv = $('#confetti'), c2 = cv.getContext('2d'); c2.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const ps = Array.from({length: 220}, () => ({x: W / 2 + rnd(-.25, .25) * W, y: H * .35, vx: rnd(-9, 9), vy: -rnd(4, 19), s: rnd(4, 13), r: rnd(0, 6), vr: rnd(-.15, .15), c: pick(PALETTE.concat('#f6f1ea')), round: Math.random() < .3}));
+  const t0 = performance.now();
+  (function step(t){
+    c2.clearRect(0, 0, W, H);
+    for (const p of ps){ p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; c2.save(); c2.translate(p.x, p.y); c2.rotate(p.r); c2.fillStyle = p.c;
+      if (p.round){ c2.beginPath(); c2.arc(0, 0, p.s / 2.5, 0, 7); c2.fill(); } else c2.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); c2.restore(); }
+    if (t - t0 < 3500) requestAnimationFrame(step); else c2.clearRect(0, 0, W, H);
+  })(t0);
+}
+resize();
+</script>
+</body>
+</html>
